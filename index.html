@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ScamCheck</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 640px; margin: 0 auto; padding: 16px; background: #f6f7f9; color: #1c1e21; }
+  textarea { width: 100%; box-sizing: border-box; min-height: 140px; padding: 12px; font: inherit; border: 1px solid #bbb; border-radius: 8px; }
+  button { font: inherit; padding: 10px 16px; margin: 8px 8px 0 0; border: 0; border-radius: 8px; background: #1f5fbf; color: #fff; cursor: pointer; }
+  button.alt { background: #e0e3e8; color: #1c1e21; }
+  #result { margin-top: 16px; }
+  .box { background: #fff; border-radius: 8px; padding: 12px; margin-top: 8px; white-space: pre-wrap; overflow-wrap: anywhere; }
+  mark { background: #ffe08a; }
+</style>
+</head>
+<body>
+<h1>ScamCheck</h1>
+<p>Paste a suspicious SMS or WhatsApp message (English only). It stays in your browser and is not sent anywhere.</p>
+<textarea id="msg" aria-label="Message to check" placeholder="Paste the message here"></textarea>
+<button id="check">Check message</button>
+<button id="example" class="alt">Try an example</button>
+<div id="result" aria-live="polite"></div>
+<p><small>This tool only spots common warning signs. It can miss scams and can flag genuine messages. In India, report cyber fraud on 1930 or at cybercrime.gov.in.</small></p>
+
+<script>
+const RULES = [
+  { re: /\b(otp|one[- ]time password|upi pin|pin|cvv|password)\b/gi, why: "Mentions a secret code. Never share it with anyone." },
+  { re: /\b(kyc|pan card|aadhaar)\b/gi, why: "Mentions identity checks, a common pretext for fraud." },
+  { re: /\b(urgent(ly)?|immediately|today|within \d+ ?(hours?|hrs?|minutes?)|blocked|suspended|disconnected|expire[sd]?)\b/gi, why: "Pressures you to act fast." },
+  { re: /\b(lottery|winner|you (have )?won|prize|reward|cashback|free gift)\b/gi, why: "Promises money or a prize." },
+  { re: /\b(part[- ]time job|work from home|earn (rs\.?|₹|\$)? ?\d+|double your money|guaranteed returns?)/gi, why: "Offers easy earnings." },
+  { re: /\b(anydesk|teamviewer|quicksupport|\.apk)\b/gi, why: "Asks for a remote access or unknown app. Do not install it." },
+  { re: /\b(digital arrest|customs|police|cbi|arrest warrant|parcel)\b/gi, why: "Uses authority or a parcel story to frighten you." },
+  { re: /\b(bit\.ly|tinyurl\.com|t\.co|cutt\.ly|is\.gd)\/\S+/gi, why: "Shortened link hides where it goes." },
+  { re: /\bhttps?:\/\/\S+|\bwww\.\S+/gi, why: "Contains a link. Open the official app or type the address yourself instead." }
+];
+
+function analyse(text) {
+  const reasons = [], spans = [];
+  for (const rule of RULES) {
+    const found = [...text.matchAll(rule.re)];
+    if (found.length) reasons.push(rule.why);
+    for (const m of found) spans.push([m.index, m.index + m[0].length]);
+  }
+  spans.sort((a, b) => a[0] - b[0]);
+  const merged = [];
+  for (const [s, e] of spans) {
+    const last = merged[merged.length - 1];
+    if (last && s <= last[1]) last[1] = Math.max(last[1], e);
+    else merged.push([s, e]);
+  }
+  return { reasons, spans: merged };
+}
+
+function add(parent, tag, text, cls) {
+  const el = document.createElement(tag);
+  if (text) el.textContent = text;
+  if (cls) el.className = cls;
+  parent.appendChild(el);
+  return el;
+}
+
+if (typeof document !== "undefined") {
+  const msg = document.getElementById("msg");
+  const out = document.getElementById("result");
+  const check = () => {
+    const text = msg.value.trim();
+    out.textContent = "";
+    if (!text) { add(out, "p", "Paste a message first."); return; }
+    const { reasons, spans } = analyse(text);
+    const n = reasons.length;
+    add(out, "h2", n >= 3 ? "High risk" : n >= 1 ? "Be careful" : "No common warning signs found");
+    if (!n) { add(out, "p", "This does not mean it is safe. Verify with the sender through an official number."); return; }
+    const box = add(out, "div", "", "box");
+    let pos = 0;
+    for (const [s, e] of spans) {
+      box.append(text.slice(pos, s));
+      add(box, "mark", text.slice(s, e));
+      pos = e;
+    }
+    box.append(text.slice(pos));
+    const list = add(out, "ul");
+    reasons.forEach(r => add(list, "li", r));
+  };
+  document.getElementById("check").onclick = check;
+  document.getElementById("example").onclick = () => {
+    msg.value = "URGENT: Your bank KYC has expired. Account will be blocked today. Update at http://bit.ly/abc123 and share OTP.";
+    check();
+  };
+}
+</script>
+</body>
+</html>
